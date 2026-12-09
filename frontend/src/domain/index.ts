@@ -1,3 +1,4 @@
+import type { ActionGuardContext, ActionGuardResult } from '@/data/types'
 import * as filtr from './filtr'
 import * as domain from './domain'
 import * as script from './script'
@@ -38,8 +39,15 @@ const DOMAINS = {
   sink,
 }
 
-export function domainFor(key: string) {
-  const domain = DOMAINS[key as keyof typeof DOMAINS]
-  if (!domain) throw new Error(`没有登记名为 ${key} 的本地领域模块`)
-  return domain
+/** 所有领域模块对外暴露的最小契约；guardAction 仅表单模块实现同号核对等规则。 */
+export type DomainModule = {
+  validate(values: Record<string, string>): string[]
+  actionTarget(action: string): string | undefined
+  guardAction?(context: ActionGuardContext): ActionGuardResult
+}
+
+export function domainFor(key: string): DomainModule {
+  const domainModule = DOMAINS[key as keyof typeof DOMAINS] as unknown as DomainModule | undefined
+  if (!domainModule) throw new Error(`没有登记名为 ${key} 的本地领域模块`)
+  return domainModule
 }

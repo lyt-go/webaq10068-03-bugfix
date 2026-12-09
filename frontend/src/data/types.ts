@@ -31,7 +31,22 @@ export type PageResult = {
 export type ActionResult = {
   ok: boolean
   message: string
+  /** 成功时附带的非阻断提示（例如同号记录的核对提醒），由界面以通知形式展示。 */
+  notice?: string
 }
+
+/**
+ * 模块级动作守卫上下文：row/rows 是动作落盘前从 localStorage 重新读出的权威快照，
+ * 不是页面上可能过期的列表数据。
+ */
+export type ActionGuardContext = {
+  action: string
+  id: number
+  row: EntryRow
+  rows: EntryRow[]
+}
+
+export type ActionGuardResult = { ok: true; notice?: string } | { ok: false; message: string }
 
 export type OverviewResult = {
   cards: { label: string; value: number }[]

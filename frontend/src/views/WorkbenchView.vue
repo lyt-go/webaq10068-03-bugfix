@@ -88,13 +88,16 @@
 
     <footer class="page-foot">
       <span>共 {{ total }} 条{{ meta.name }}记录</span>
-      <span v-if="errorMessage" class="error-text">{{ errorMessage }}</span>
+      <span class="foot-messages">
+        <span v-if="noticeMessage" class="notice-text" data-testid="action-notice">{{ noticeMessage }}</span>
+        <span v-if="errorMessage" class="error-text" data-testid="action-error">{{ errorMessage }}</span>
+      </span>
     </footer>
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 
 import {
   createEntry,
@@ -103,6 +106,7 @@ import {
   moduleMeta,
   runAction as applyAction,
 } from '@/api/local-service'
+import { storageKey } from '@/data/local-store'
 import type { EntryRow } from '@/data/types'
 
 const props = defineProps<{ moduleKey: string }>()
@@ -110,6 +114,7 @@ const meta = moduleMeta(props.moduleKey)
 const rows = ref<EntryRow[]>([])
 const total = ref(0)
 const errorMessage = ref('')
+const noticeMessage = ref('')
 const filters = ref<Record<string, string>>({})
 const filterFields = meta.fields.slice(0, 3)
 const showCreate = ref(false)
@@ -167,10 +172,12 @@ async function submitCreate() {
 
 async function runAction(action: string, row: EntryRow) {
   errorMessage.value = ''
+  noticeMessage.value = ''
   try {
     const result = await applyAction(meta.key, Number(row.id), action)
     if (!result.ok) throw new Error(result.message)
     await reload()
+    noticeMessage.value = result.notice ?? ''
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : '操作失败'
   }
@@ -190,5 +197,31 @@ async function reload() {
   }
 }
 
-onMounted(reload)
+// 跨标签页写入（如同编号的另一条登记/撤回）会触发 storage 事件；
+// 从失效旧地址后退（含 bfcache 恢复）或重新切回标签页时也重新读盘，
+// 保证值班人看到的行状态与 localStorage 权威数据一致。
+function handleStorageChange(event: StorageEvent) {
+  if (event.key === storageKey()) void reload()
+}
+
+function handlePageShow(event: PageTransitionEvent) {
+  if (event.persisted) void reload()
+}
+
+function handleVisibilityChange() {
+  if (document.visibilityState === 'visible') void reload()
+}
+
+onMounted(() => {
+  void reload()
+  window.addEventListener('storage', handleStorageChange)
+  window.addEventListener('pageshow', handlePageShow)
+  document.addEventListener('visibilitychange', handleVisibilityChange)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('storage', handleStorageChange)
+  window.removeEventListener('pageshow', handlePageShow)
+  document.removeEventListener('visibilitychange', handleVisibilityChange)
+})
 </script>

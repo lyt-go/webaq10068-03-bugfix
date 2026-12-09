@@ -54,10 +54,22 @@ export function runAction(key: string, id: number, action: string): ActionResult
   if (!target) {
     return { ok: false, message: `${meta.entity}没有登记「${action}」这个动作` }
   }
+  // listRows 每次都从 localStorage 重读权威数据，避免本标签页的旧缓存掩盖
+  // 其他标签页已经完成的登记/撤回/确认。
   const rows = listRows(key)
   const index = rows.findIndex((row) => Number(row.id) === id)
   if (index < 0) {
     return { ok: false, message: `没有找到编号为 ${id} 的${meta.entity}` }
+  }
+  // 模块级动作守卫（表单模块：终态保护 + 同编号已确认唯一性核对）。
+  const guard = domainFor(key).guardAction
+  let guardNotice: string | undefined
+  if (guard) {
+    const verdict = guard({ action, id: Number(id), row: rows[index], rows })
+    if (!verdict.ok) {
+      return { ok: false, message: verdict.message }
+    }
+    guardNotice = verdict.notice
   }
   const hold = meta.hold
   if (hold && action === hold.action) {
@@ -76,7 +88,11 @@ export function runAction(key: string, id: number, action: string): ActionResult
   const next = [...rows]
   next[index] = updated
   saveRows(key, next)
-  return { ok: true, message: `${meta.entity}已${action}，当前状态「${target}」` }
+  return {
+    ok: true,
+    message: `${meta.entity}已${action}，当前状态「${target}」`,
+    notice: guardNotice,
+  }
 }
 
 export function resetModule(key: string): PageResult {

@@ -19,7 +19,19 @@ export default defineConfig({
   },
   build: {
     outDir: 'dist',
-    rollupOptions: { input: { app: 'index.html', desk: 'desk.html' } },
+    rollupOptions: {
+      input: { app: 'index.html', desk: 'desk.html' },
+      output: {
+        // 把 Vue / vue-router 框架运行时拆成独立 vendor 块：
+        // 失效地址冷开时只加载入口与 vendor，任何单个脚本响应的 gzip 体积
+        // 都远低于挑战要求的 44800 B；工作台/数据层仍走异步块按需加载。
+        manualChunks(id) {
+          if (/[\\/]node_modules[\\/](?:@vue[\\/]|vue[\\/]|vue-router[\\/])/.test(id)) {
+            return 'vendor-vue'
+          }
+        },
+      },
+    },
     sourcemap: process.env.INTERNAL_DEBUG === '1' ? 'hidden' : false,
   },
 })
